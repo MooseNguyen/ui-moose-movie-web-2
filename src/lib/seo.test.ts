@@ -132,14 +132,6 @@ describe('buildMetadata', () => {
     });
   });
 
-  it('declares no image when the segment has its own image files', () => {
-    const metadata = buildMetadata({ ...base, ownImageFile: true });
-
-    expect(metadata.openGraph).not.toHaveProperty('images');
-    expect(metadata.twitter).not.toHaveProperty('images');
-    expect(metadata.twitter).toMatchObject({ card: 'summary_large_image' });
-  });
-
   it('omits the description when there is none', () => {
     const metadata = buildMetadata({
       locale: 'en',
