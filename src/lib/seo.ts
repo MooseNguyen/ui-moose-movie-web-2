@@ -34,11 +34,6 @@ export type BuildMetadataInput = {
   title: string;
   description?: string;
   image?: SeoImage;
-  /**
-   * The page's segment has its own opengraph-image / twitter-image files:
-   * declare no image, since one here would override the generated card.
-   */
-  ownImageFile?: boolean;
   type?: OgType;
   noIndex?: boolean;
 };
@@ -79,7 +74,6 @@ export function buildMetadata({
   title,
   description,
   image,
-  ownImageFile = false,
   type = 'website',
   noIndex = false,
 }: BuildMetadataInput): Metadata {
@@ -89,7 +83,7 @@ export function buildMetadata({
   );
   languages['x-default'] = absoluteUrl(routing.defaultLocale, path, query);
   const text = description === undefined ? { title } : { title, description };
-  const ogImage = ownImageFile ? null : (image ?? defaultOgImage(locale));
+  const ogImage = image ?? defaultOgImage(locale);
 
   return {
     ...text,
@@ -100,12 +94,12 @@ export function buildMetadata({
       locale: OG_LOCALES[locale],
       url: canonical,
       ...text,
-      ...(ogImage && { images: [ogImage] }),
+      images: [ogImage],
     },
     twitter: {
       card: 'summary_large_image',
       ...text,
-      ...(ogImage && { images: [ogImage.url] }),
+      images: [ogImage.url],
     },
     ...(noIndex && { robots: { index: false, follow: true } }),
   };

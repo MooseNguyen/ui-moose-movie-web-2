@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import sharp from 'sharp';
 
-// Share images (src/lib/og.tsx). HTTP only: the mobile project would repeat
-// the same requests.
+// Share images: the site card (src/lib/og.tsx) and the TMDB images of Detail
+// pages. HTTP only: the mobile project would repeat the same requests.
 test.skip(({ isMobile }) => isMobile, 'same requests as desktop');
 
 function metaContent(html: string, key: string): string | null {
@@ -15,11 +15,7 @@ function metaContent(html: string, key: string): string | null {
 // Some apps (e.g. WhatsApp) drop previews larger than ~300 KB.
 const MAX_CARD_BYTES = 300 * 1024;
 
-async function expectCard(
-  request: APIRequestContext,
-  url: string,
-  { cacheSeconds = 86400 } = {}
-) {
+async function expectCard(request: APIRequestContext, url: string) {
   // Absolute (metadataBase = SITE_URL, which may differ from the test
   // server): request the same path on the server under test.
   const { pathname, search } = new URL(url);
@@ -27,10 +23,8 @@ async function expectCard(
 
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toBe('image/jpeg');
-  // Rendered on demand: the CDN caches it, a degraded card only briefly.
-  expect(response.headers()['cache-control']).toContain(
-    `s-maxage=${cacheSeconds}`
-  );
+  // Rendered on demand: the CDN caches it.
+  expect(response.headers()['cache-control']).toContain('s-maxage=86400');
   const body = await response.body();
   expect(body.length).toBeLessThan(MAX_CARD_BYTES);
   const { format, width, height } = await sharp(body).metadata();
@@ -46,8 +40,6 @@ for (const [path, imagePath] of [
   // Nested pages name the site card explicitly (buildMetadata).
   ['/vi/movie', '/vi/opengraph-image'],
   ['/en/discover', '/en/opengraph-image'],
-  ['/vi/movie/550', '/vi/movie/550/opengraph-image'],
-  ['/en/tv/1399', '/en/tv/1399/opengraph-image'],
 ] as const) {
   test(`${path} shares a 1200×630 card`, async ({ request }) => {
     const html = await (await request.get(path)).text();
@@ -63,12 +55,19 @@ for (const [path, imagePath] of [
   });
 }
 
-test('an unknown title still gets the site card, not an error', async ({
-  request,
-}) => {
-  await expectCard(
+for (const path of ['/vi/movie/550', '/en/tv/1399']) {
+  test(`${path} shares a TMDB backdrop instead of rendering a card`, async ({
     request,
-    'http://localhost/vi/movie/999999999/opengraph-image',
-    { cacheSeconds: 300 }
-  );
-});
+  }) => {
+    const html = await (await request.get(path)).text();
+    const ogImage = metaContent(html, 'og:image');
+
+    // Served by TMDB: a share card costs this server nothing (issue #142).
+    expect(ogImage).toMatch(/^https:\/\/image\.tmdb\.org\/t\/p\/w1280\//);
+    expect(metaContent(html, 'og:image:width')).toBe('1280');
+    expect(metaContent(html, 'og:image:height')).toBe('720');
+    expect(metaContent(html, 'twitter:image')).toBe(ogImage);
+    expect(metaContent(html, 'twitter:card')).toBe('summary_large_image');
+    expect((await request.get(`${path}/opengraph-image`)).status()).toBe(404);
+  });
+}

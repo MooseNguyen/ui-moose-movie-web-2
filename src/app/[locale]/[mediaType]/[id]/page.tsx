@@ -12,12 +12,19 @@ import { CAROUSEL_POSTER_SIZES } from '@/components/media/carousel-layout';
 import { MediaCarousel } from '@/components/media/MediaCarousel';
 import { FavoriteButton } from '@/features/favorites/FavoriteButton';
 import { routing } from '@/i18n/routing';
+import { tmdbImage } from '@/lib/images';
 import { parseMediaType, parsePositiveId } from '@/lib/route-params';
-import { absoluteUrl, buildMetadata, movieJsonLd } from '@/lib/seo';
+import {
+  absoluteUrl,
+  buildMetadata,
+  movieJsonLd,
+  type SeoImage,
+} from '@/lib/seo';
 import { truncate } from '@/lib/utils';
 import { getPosterAmbient } from '@/lib/poster-color';
 import { getDetail } from '@/lib/tmdb/api';
 import { TmdbError } from '@/lib/tmdb/errors';
+import type { MediaDetail } from '@/lib/tmdb/types';
 
 type DetailPageProps = PageProps<'/[locale]/[mediaType]/[id]'>;
 
@@ -72,10 +79,31 @@ export async function generateMetadata(
     path,
     title,
     description,
-    // opengraph-image.tsx / twitter-image.tsx in this segment generate the card.
-    ownImageFile: true,
     type: detail.mediaType === 'tv' ? 'video.tv_show' : 'video.movie',
+    image: shareImage(detail),
   });
+}
+
+/**
+ * The share card is a TMDB image, served by TMDB: a card rendered here would
+ * cost CPU and origin transfer for every title a crawler visits (issue #142).
+ * The backdrop (16:9) is closest to the 1.91:1 card; without one, the poster;
+ * without either, the site card.
+ */
+function shareImage({
+  backdropPath,
+  posterPath,
+}: Pick<MediaDetail, 'backdropPath' | 'posterPath'>): SeoImage | undefined {
+  if (backdropPath) {
+    return {
+      url: tmdbImage(backdropPath, 'w1280', 'backdrop'),
+      width: 1280,
+      height: 720,
+    };
+  }
+  // No width/height: TMDB posters are usually, not always, 2:3.
+  if (posterPath) return { url: tmdbImage(posterPath, 'w780') };
+  return undefined;
 }
 
 export async function generateViewport(
